@@ -1,1 +1,102 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+import "./MainLotto.sol";
+
+contract LottoTexas is ILotto {
+    // Definición de las variables de Lotto Texas
+    uint256[] public winningNumbers;
+    uint256 public jackpotPool;
+    mapping(address => Ticket) public tickets;
+    address[] public players; // Lista de jugadores que compran boletos
+
+    struct Ticket {
+        uint256[] mainNumbers;
+        uint256 lottoExtra;
+        uint256 specialNumber;  // Nuevo campo para el specialNumber
+        uint256 multiplier;     // Nuevo campo para el multiplier
+    }
+
+    uint256 public constant MAIN_NUMBER_COUNT = 6;
+    uint256 public constant MAIN_NUMBER_RANGE = 54;
+    uint256 public prizeAmount = 10000000; // Premio principal de ejemplo (ajustar según necesidad)
+
+    // Compra de boletos para Lotto Texas
+    function buyTicket(address player, uint256[] memory mainNumbers, uint256 specialNumber, uint256 multiplier) external override {
+        require(mainNumbers.length == MAIN_NUMBER_COUNT, "Invalid main number count");
+        require(multiplier == 1 || multiplier == 2, "Invalid Lotto Extra multiplier");
+        
+        // Guardamos los números principales, specialNumber y el multiplier
+        tickets[player] = Ticket(mainNumbers, multiplier, specialNumber, multiplier);
+        
+        // Si es la primera vez que el jugador compra un boleto, agregarlo a la lista de jugadores
+        players.push(player);
+    }
+
+    // Realizar el sorteo y distribuir el premio
+    function drawAndDistribute() external override {
+        // Generar números ganadores
+        winningNumbers = _generateWinningNumbers();
+
+        jackpotPool += prizeAmount; // Acumular el jackpot
+
+        // Revisar los boletos y distribuir premios
+        for (uint256 i = 0; i < players.length; i++) {
+            address player = players[i];
+            uint256 prize = _calculatePrize(player);
+            if (prize > 0) {
+                payable(player).transfer(prize);
+            }
+        }
+    }
+
+    // Obtener el premio de un jugador
+    function getPrize(address player) external view override returns (uint256) {
+        return _calculatePrize(player);
+    }
+
+    // Lógica para calcular el premio basado en los números acertados
+    function _calculatePrize(address player) private view returns (uint256) {
+        Ticket memory ticket = tickets[player];
+        uint256 prize = 0;
+
+        if (_checkMatch(ticket.mainNumbers)) {
+            prize += prizeAmount; // Premio por números principales
+            prize *= ticket.lottoExtra; // Aplicar multiplicador Lotto Extra
+        }
+
+        return prize;
+    }
+
+    // Verificar si el ticket tiene los números principales correctos
+    function _checkMatch(uint256[] memory ticketNumbers) private view returns (bool) {
+        uint256 matchCount = 0;
+        for (uint256 i = 0; i < ticketNumbers.length; i++) {
+            for (uint256 j = 0; j < winningNumbers.length; j++) {
+                if (ticketNumbers[i] == winningNumbers[j]) {
+                    matchCount++;
+                    break;
+                }
+            }
+        }
+        return matchCount == MAIN_NUMBER_COUNT;
+    }
+
+    // Generar los números ganadores
+    function _generateWinningNumbers() private view returns (uint256[] memory) {
+        uint256[] memory numbers = new uint256[](MAIN_NUMBER_COUNT);
+        for (uint256 i = 0; i < MAIN_NUMBER_COUNT; i++) {
+            numbers[i] = uint256(keccak256(abi.encodePacked(block.timestamp, block.prevrandao, i))) % MAIN_NUMBER_RANGE + 1;
+        }
+        return numbers;
+    }
+
+    // Obtener la lista de jugadores
+    function _getPlayers() private view returns (address[] memory) {
+        return players;
+    }
+
+    // Función para recibir fondos (asegura que el contrato pueda recibir BNB)
+    receive() external payable {}
+}
 
